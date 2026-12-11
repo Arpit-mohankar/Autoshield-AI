@@ -1,0 +1,30 @@
+# Secrets
+.env
+*.env
+!.env.example
+
+# Course material (copyrighted, keep out of the public repo)
+*.pdf
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+
+# Runtime data
+uploads/
+# Eval reports: keep only the markdown summary (raw JSON holds every output)
+backend/evals/reports/*.json
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

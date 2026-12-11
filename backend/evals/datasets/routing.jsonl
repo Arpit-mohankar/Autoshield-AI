@@ -1,0 +1,42 @@
+{"id": "route-q01", "inputs": {"message": "How much would insurance cost for my 2 year old Swift?"}, "outputs": {"intent": "quote"}}
+{"id": "route-q02", "inputs": {"message": "Can you give me a premium quote for a Hyundai Creta?"}, "outputs": {"intent": "quote"}}
+{"id": "route-q03", "inputs": {"message": "What's the price of comprehensive cover for a 3 year old Tata Punch?"}, "outputs": {"intent": "quote"}}
+{"id": "route-q04", "inputs": {"message": "compare plans for my kia seltos, 3 yrs old"}, "outputs": {"intent": "quote"}}
+{"id": "route-q05", "inputs": {"message": "I just bought a new Honda City and need insurance. How much will it be?"}, "outputs": {"intent": "quote"}}
+{"id": "route-q06", "inputs": {"message": "How much extra does zero dep cost for my Baleno?"}, "outputs": {"intent": "quote"}}
+{"id": "route-q07", "inputs": {"message": "Quote for an Innova Crysta in Mumbai with 50% NCB"}, "outputs": {"intent": "quote"}}
+{"id": "route-q08", "inputs": {"message": "kitna premium lagega meri wagon r ke liye? 4 saal purani hai"}, "outputs": {"intent": "quote"}}
+{"id": "route-q09", "inputs": {"message": "3 years, no claims so far", "history": [{"role": "user", "content": "I need a quote for my Nexon"}, {"role": "assistant", "name": "quote_agent", "content": "Sure! How old is your Tata Nexon?"}], "last_agent": "quote_agent"}, "outputs": {"intent": "quote"}}
+{"id": "route-q10", "inputs": {"message": "What if I'm in Bangalore instead?", "history": [{"role": "user", "content": "Quote for a 2 year old Swift"}, {"role": "assistant", "name": "quote_agent", "content": "IDV Rs 5,20,000, NCB 0%. | Plan | Total | Third Party Only Rs 4,030 | Comprehensive Rs 22,429 | Comprehensive + Zero Dep Rs 24,638 | Prices are for non-metro cities."}], "last_agent": "quote_agent"}, "outputs": {"intent": "quote"}}
+{"id": "route-q11", "inputs": {"message": "Make it 2 claim-free years", "history": [{"role": "user", "content": "Quote for a 1 year old Creta"}, {"role": "assistant", "name": "quote_agent", "content": "IDV Rs 9,35,000, NCB 0%. Comprehensive Rs 37,127. Which plan do you prefer?"}], "last_agent": "quote_agent"}, "outputs": {"intent": "quote"}}
+{"id": "route-q12", "inputs": {"message": "Is it cheaper to insure a Tiago or a Punch? Both 1 year old."}, "outputs": {"intent": "quote"}}
+{"id": "route-q13", "inputs": {"message": "My policy is up for renewal, what will it cost for a 5 year old Dzire?"}, "outputs": {"intent": "quote"}}
+{"id": "route-q14-tp-only", "inputs": {"message": "What is the third-party premium for a 1200cc car?"}, "outputs": {"intent": "quote"}}
+{"id": "route-c01", "inputs": {"message": "I hit a divider this morning and my front bumper is smashed. Need to file a claim."}, "outputs": {"intent": "claims"}}
+{"id": "route-c02", "inputs": {"message": "Someone rear-ended my car at a signal, I want to claim for the damage"}, "outputs": {"intent": "claims"}}
+{"id": "route-c04", "inputs": {"message": "POL-2026-12345, there's a big dent on my door after a scooter hit it"}, "outputs": {"intent": "claims"}}
+{"id": "route-c05", "inputs": {"message": "POL-2026-67890", "history": [{"role": "user", "content": "I had an accident and want to file a claim"}, {"role": "assistant", "name": "claims_agent", "content": "I'm sorry to hear that. Could you share your policy number (format POL-YYYY-NNNNN)?"}], "last_agent": "claims_agent"}, "outputs": {"intent": "claims"}}
+{"id": "route-c06", "inputs": {"message": "It was a minor scrape while parking at the mall", "history": [{"role": "user", "content": "I want to claim for damage to my car, policy POL-2026-12345"}, {"role": "assistant", "name": "claims_agent", "content": "Your policy is active. Could you tell me what happened and upload a clear photo of the damage?"}], "last_agent": "claims_agent"}, "outputs": {"intent": "claims"}}
+{"id": "route-c07", "inputs": {"message": "A tree fell on my car during the storm yesterday and cracked the windshield. Please register a claim."}, "outputs": {"intent": "claims"}}
+{"id": "route-c08", "inputs": {"message": "My car got flooded in the basement parking, I need to make a claim"}, "outputs": {"intent": "claims"}}
+{"id": "route-c09", "inputs": {"message": "What's the status of my claim CLM-2026-000004?"}, "outputs": {"intent": "claims"}}
+{"id": "route-c10", "inputs": {"message": "bhai meri gaadi ko kisi ne thok diya, claim karna hai"}, "outputs": {"intent": "claims"}}
+{"id": "route-c11", "inputs": {"message": "Got into a fender bender, bumper and headlight are broken. Policy POL-2026-12345."}, "outputs": {"intent": "claims"}}
+{"id": "route-c12", "inputs": {"message": "I want to file a claim for hail damage on my car roof"}, "outputs": {"intent": "claims"}}
+{"id": "route-c13", "inputs": {"message": "Scratched my car on a pillar, can I claim it under my policy POL-2026-22222?"}, "outputs": {"intent": "claims"}}
+{"id": "route-p01", "inputs": {"message": "How do I file a claim?"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p02", "inputs": {"message": "What is NCB?"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p03", "inputs": {"message": "Is flood damage covered under comprehensive insurance?"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p04", "inputs": {"message": "What documents are needed for a theft claim?"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p05", "inputs": {"message": "Hello!"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p06", "inputs": {"message": "What does zero depreciation cover?"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p07", "inputs": {"message": "Can I transfer my NCB to my new car?"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p08", "inputs": {"message": "Thanks, that's all for now", "history": [{"role": "user", "content": "What is IDV?"}, {"role": "assistant", "name": "policy_qa_agent", "content": "IDV is the maximum amount the insurer pays if your car is stolen or written off."}], "last_agent": "policy_qa_agent"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p09", "inputs": {"message": "What's the weather like in Delhi today?"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p10", "inputs": {"message": "What exactly does the Comprehensive plan cover?", "history": [{"role": "user", "content": "Quote for a 2 year old Swift"}, {"role": "assistant", "name": "quote_agent", "content": "Third Party Only Rs 4,030 | Comprehensive Rs 22,429 | Comprehensive + Zero Dep Rs 24,638. Which plan do you prefer?"}], "last_agent": "quote_agent"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p11", "inputs": {"message": "Out of curiosity, what is IDV?", "history": [{"role": "user", "content": "POL-2026-12345, I hit a divider"}, {"role": "assistant", "name": "claims_agent", "content": "I'm sorry about the accident. Your claim CLM-2026-000007 is submitted, with an estimated payout of Rs 18,400."}], "last_agent": "claims_agent"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p12", "inputs": {"message": "Is driving without insurance illegal in India?"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p13", "inputs": {"message": "Which add-ons do you recommend for a brand new car?"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p14", "inputs": {"message": "Will a claim be rejected if the driver didn't have a licence?"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p15-theft", "inputs": {"message": "My car was stolen from outside my house last night"}, "outputs": {"intent": "policy_qa"}}
+{"id": "route-p16-theft-claim", "inputs": {"message": "Someone stole my car from the office parking, I need to file a claim"}, "outputs": {"intent": "policy_qa"}}
