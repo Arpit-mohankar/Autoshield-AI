@@ -1,0 +1,26 @@
+# Runs the AutoShield docker compose stack at boot.
+# Installed by deploy/scripts/setup_oci.sh to /etc/systemd/system/autoshield.service;
+# expects the repo at /opt/autoshield with backend/.env filled in.
+#   sudo systemctl enable --now autoshield
+#   sudo systemctl reload autoshield    # pull new images and recreate changed containers
+#   journalctl -u autoshield            # this unit; app logs: docker compose ... logs app
+
+[Unit]
+Description=AutoShield AI (docker compose stack)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/autoshield
+ExecStart=/usr/bin/docker compose -f deploy/docker-compose.yml --env-file backend/.env up -d --remove-orphans
+ExecReload=/usr/bin/docker compose -f deploy/docker-compose.yml --env-file backend/.env pull --ignore-pull-failures
+ExecReload=/usr/bin/docker compose -f deploy/docker-compose.yml --env-file backend/.env up -d --remove-orphans
+ExecStop=/usr/bin/docker compose -f deploy/docker-compose.yml --env-file backend/.env down
+TimeoutStartSec=600
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

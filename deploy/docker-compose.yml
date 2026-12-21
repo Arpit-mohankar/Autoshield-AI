@@ -1,0 +1,67 @@
+# Production stack. Run from the repo root:
+#   docker compose -f deploy/docker-compose.yml --env-file backend/.env up -d --build
+# Only the host Nginx (deploy/nginx/autoshield.conf) is public: app and web listen on
+# 127.0.0.1, Postgres is reachable only inside the compose network.
+# On the server, deploy/systemd/autoshield.service runs this file at boot.
+# APP_IMAGE / WEB_IMAGE (set in backend/.env) switch to prebuilt GHCR images in CI/CD.
+
+name: autoshield
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-autoshield}
+      # No value here: Compose takes it from backend/.env (--env-file), so no password-like
+      # text is in the repo (secret scanners flagged the old ${VAR:?message} form).
+      POSTGRES_PASSWORD:
+      POSTGRES_DB: ${POSTGRES_DB:-autoshield}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+
+  # Startup (app/main.py) applies the schema, seeds the demo policies and ingests the
+  # knowledge base on first boot, so a fresh server needs no manual steps.
+  app:
+    image: ${APP_IMAGE:-autoshield-app:local}
+    build:
+      context: ../backend
+    restart: unless-stopped
+    env_file: ../backend/.env
+    environment:
+      APP_ENV: production # JSON logs; the dev override sets development
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads:/app/uploads
+    ports:
+      - "127.0.0.1:8000:8000"
+    logging: *logging
+
+  web:
+    image: ${WEB_IMAGE:-autoshield-web:local}
+    build:
+      context: ../frontend
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "127.0.0.1:8080:8080"
+    logging: *logging
+
+volumes:
+  pgdata:
+  uploads:
