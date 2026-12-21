@@ -43,14 +43,21 @@ A compartment keeps the project's resources together and easy to find or delete.
 
 ## 2. Create the network (VCN)
 
-1. ☰ menu → **Networking** → **Virtual Cloud Networks**.
-2. Choose the **autoshield** compartment from the compartment picker, then
-   **Actions → Start VCN Wizard** → **Create VCN with Internet Connectivity** → **Start VCN Wizard**.
+Use the **wizard**, not the plain **Create VCN** button: the plain form makes an empty VCN with
+no subnet, gateway or routes.
+
+1. Open the wizard from the console **Home** page: **Build** card → **Networking** →
+   **Set up a network with a wizard**. (Or: ☰ menu → **Networking** → **Overview** →
+   **Start VCN Wizard**.)
+2. Choose **Create VCN with Internet Connectivity** → **Start VCN Wizard**.
 3. VCN name `autoshield-vcn`, compartment `autoshield`. Leave the CIDR blocks at their
    defaults. **Next** → **Create**.
 
 The wizard creates a public subnet, a private subnet and the gateways. The VM goes in the
 public subnet.
+
+> **Empty lists?** The tabs on the VCN page (Subnets, Security, …) may filter by the root
+> compartment. Change the **Compartment** filter to `autoshield` to see the resources.
 
 ## 3. Open the ports in the security list
 
@@ -82,10 +89,45 @@ Port 5432 (Postgres) and ports 8000/8080 stay closed: they are only reachable fr
 8. **Create.** After a minute or two the state is **Running** and the instance page shows its
    **public IP address**.
 
-**"Out of host capacity"?** The free A1 shape is in high demand. Try again later (early
-morning works best), or pick a specific fault domain (FD-1, FD-2, FD-3) under
-**Advanced options → Placement**. On a Free Tier account, upgrading to Pay-As-You-Go usually
-fixes it, and the VM stays free.
+**"Out of host capacity"?** The free A1 shape is in high demand, and Mumbai has a single
+availability domain. Options, quickest first:
+
+- **Try 1 OCPU / 6 GB.** Smaller sizes fit gaps more often. Later: stop the VM, edit the shape
+  to 2 OCPU / 12 GB, start it again (still free).
+- **Let a script retry for you** (below).
+- **Upgrade to Pay-As-You-Go.** Paid accounts get much better access to A1, and the VM stays free
+  within the Always Free limits.
+
+### Retry script (runs on your laptop)
+
+[`deploy/scripts/oci_create_vm.sh`](../deploy/scripts/oci_create_vm.sh) tries to create the VM
+every 2 minutes until it works, then prints the public IP and shows a desktop notification. It
+looks up the compartment, subnet and newest Ubuntu 24.04 ARM image by name. It retries only on
+capacity and rate-limit errors, stops on anything else, and never creates a second VM.
+
+**One-time setup (about 5 minutes):**
+
+1. Install the OCI CLI: `uv tool install oci-cli` (or `pipx install oci-cli`), then `oci --version`.
+2. Create an API key: profile icon (top right) → **My profile** → **API keys** →
+   **Add API key** → **Generate API key pair** → **Download private key** → **Add**.
+3. The console then shows a **Configuration file preview**. Save it:
+   ```bash
+   mkdir -p ~/.oci && mv ~/Downloads/*.pem ~/.oci/oci_api_key.pem && chmod 600 ~/.oci/oci_api_key.pem
+   nano ~/.oci/config      # paste the preview; set key_file=~/.oci/oci_api_key.pem
+   chmod 600 ~/.oci/config
+   oci iam region list --output table   # works = the key is set up
+   ```
+   The API key can manage your whole account: keep `~/.oci/` private and never commit it.
+
+**Run it** from the repo root, and leave the terminal open (the laptop must stay awake):
+
+```bash
+bash deploy/scripts/oci_create_vm.sh                       # 2 OCPU / 12 GB, every 120 s
+OCPUS=1 MEMORY_GB=6 bash deploy/scripts/oci_create_vm.sh   # better odds; resize later
+```
+
+Don't retry a Resource Manager stack at the same time, or you may get two VMs. When the VM is up,
+you can delete the API key in the console if you don't need it any more.
 
 ## 5. Reserve the public IP (recommended)
 
