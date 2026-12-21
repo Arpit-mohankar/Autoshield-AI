@@ -1,8 +1,17 @@
 # Production stack. Run from the repo root:
-#   docker compose -f deploy/docker-compose.yml --env-file backend/.env up -d
-# Only the host Nginx is public; app and web listen on 127.0.0.1, Postgres is internal only.
+#   docker compose -f deploy/docker-compose.yml --env-file backend/.env up -d --build
+# Only the host Nginx (deploy/nginx/autoshield.conf) is public: app and web listen on
+# 127.0.0.1, Postgres is reachable only inside the compose network.
+# On the server, deploy/systemd/autoshield.service runs this file at boot.
+# APP_IMAGE / WEB_IMAGE (set in backend/.env) switch to prebuilt GHCR images in CI/CD.
 
 name: autoshield
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   db:
@@ -19,13 +28,18 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    logging: *logging
 
+  # Startup (app/main.py) applies the schema, seeds the demo policies and ingests the
+  # knowledge base on first boot, so a fresh server needs no manual steps.
   app:
     image: ${APP_IMAGE:-autoshield-app:local}
     build:
       context: ../backend
     restart: unless-stopped
     env_file: ../backend/.env
+    environment:
+      APP_ENV: production # JSON logs; the dev override sets development
     depends_on:
       db:
         condition: service_healthy
@@ -33,6 +47,18 @@ services:
       - uploads:/app/uploads
     ports:
       - "127.0.0.1:8000:8000"
+    logging: *logging
+
+  web:
+    image: ${WEB_IMAGE:-autoshield-web:local}
+    build:
+      context: ../frontend
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "127.0.0.1:8080:8080"
+    logging: *logging
 
 volumes:
   pgdata:

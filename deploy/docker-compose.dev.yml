@@ -2,6 +2,7 @@
 #   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml --env-file backend/.env up --build
 # - Postgres exposed on localhost:5432 (for psql / running pytest from the host)
 # - backend source mounted with uvicorn --reload
+# - no `web` container: run the Vite dev server instead (cd frontend && npm run dev)
 
 services:
   db:
@@ -18,3 +19,6 @@ services:
       - ../backend/evals:/app/evals
       - ../backend/data:/app/data
       - uploads:/app/uploads
+
+  web:
+    profiles: ["web"] # skipped unless you pass --profile web
