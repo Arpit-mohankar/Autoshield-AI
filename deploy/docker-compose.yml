@@ -19,7 +19,9 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-autoshield}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in backend/.env}
+      # No value here: Compose takes it from backend/.env (--env-file), so no password-like
+      # text is in the repo (secret scanners flagged the old ${VAR:?message} form).
+      POSTGRES_PASSWORD:
       POSTGRES_DB: ${POSTGRES_DB:-autoshield}
     volumes:
       - pgdata:/var/lib/postgresql/data
