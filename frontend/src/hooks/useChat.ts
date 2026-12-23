@@ -23,7 +23,11 @@ function saveMessages(messages: ChatMessage[]) {
   localStorage.setItem(MESSAGES_KEY, JSON.stringify(persistable))
 }
 
-const newId = () => crypto.randomUUID()
+// Not crypto.randomUUID(): browsers expose it only on HTTPS and localhost, so on a plain
+// http://<ip> deployment it is undefined and the page went blank after the first reply.
+// The ids only need to be unique within this browser's saved chat.
+let idSeq = 0
+const newId = () => `${Date.now().toString(36)}-${(idSeq++).toString(36)}`
 
 export interface UseChat {
   messages: ChatMessage[]
