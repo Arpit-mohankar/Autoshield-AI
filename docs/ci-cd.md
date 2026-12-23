@@ -50,6 +50,7 @@ and `deploy.sh` logs out of GHCR after pulling. No registry credential stays on 
    gh secret set DEPLOY_SSH_KEY < /tmp/deploy_key
    ssh-keyscan -t ed25519 <elastic-ip> | gh secret set DEPLOY_KNOWN_HOSTS
    gh variable set DEPLOY_HOST --body <elastic-ip>
+   gh variable set DEPLOY_URL --body https://<domain>   # once HTTPS is set up (aws-setup.md step 6)
    rm /tmp/deploy_key /tmp/deploy_key.pub
    ```
 3. **Evals** (optional): `gh secret set OPENAI_API_KEY` and paste a low-limit key;
@@ -69,8 +70,8 @@ and `deploy.sh` logs out of GHCR after pulling. No registry credential stays on 
 | Which commit is live? | `curl http://<elastic-ip>/health` → `"commit"` |
 | Run evals | Actions → Evals → **Run workflow** (choose a suite, a limit, upload) |
 
-**What a deploy doesn't change:** the host Nginx site and the systemd unit (they live outside
-Docker and need root). After changing `deploy/nginx/autoshield.conf` or
+**What a deploy doesn't change:** the host Nginx site (`deploy/nginx/*.conf`) and the systemd unit (they live outside
+Docker and need root). After changing a file in `deploy/nginx/` or
 `deploy/systemd/autoshield.service`, run `sudo bash /opt/autoshield/deploy/scripts/setup_ec2.sh`
 on the server once; with images pinned, it pulls them instead of building.
 

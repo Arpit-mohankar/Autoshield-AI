@@ -9,13 +9,18 @@
 # Safe to re-run. A later run pulls the latest code, rebuilds and restarts:
 #   sudo bash /opt/autoshield/deploy/scripts/setup_ec2.sh
 #
+# HTTPS: point a domain at the server's IP, then run once with it (saved in backend/.env,
+# so later runs keep HTTPS without repeating it):
+#   sudo DOMAIN=autoshield.duckdns.org bash /opt/autoshield/deploy/scripts/setup_ec2.sh
+#
 # What it does:
 #   1. adds a swap file (SWAP_GB, default 4): the stack runs in ~300 MB, but building
 #      the images needs more than the instance's 2 GB of RAM
 #   2. installs Docker Engine + compose plugin, Nginx, certbot, git
 #   3. clones the repo to /opt/autoshield (or pulls it)
 #   4. creates backend/.env with a random Postgres password (never overwrites it)
-#   5. installs the Nginx site and the systemd unit
+#   5. installs the Nginx site (HTTPS with a Let's Encrypt certificate when DOMAIN is set)
+#      and the systemd unit
 #   6. builds the images and starts the stack, then waits for /ready
 # Ports are opened in the EC2 security group, not on the instance: Ubuntu's EC2 images
 # have no host firewall rules, and ufw is left off (it conflicts with Docker's rules).
@@ -27,6 +32,8 @@ DEPLOY_USER="${SUDO_USER:-ubuntu}"
 [[ $DEPLOY_USER == root ]] && DEPLOY_USER=ubuntu
 ENV_FILE="$APP_DIR/backend/.env"
 NGINX_SITE=/etc/nginx/sites-available/autoshield
+NGINX_SNIPPET=/etc/nginx/snippets/autoshield-common.conf
+ACME_ROOT=/var/www/certbot
 UNIT=/etc/systemd/system/autoshield.service
 
 log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
@@ -125,19 +132,63 @@ create_env() {
   chmod 600 "$ENV_FILE"
 }
 
-install_nginx_site() {
-  # Phase 11's certbot edits this file to add HTTPS: never overwrite it after that.
-  if [[ -f $NGINX_SITE ]] && grep -q "managed by Certbot" "$NGINX_SITE"; then
-    log "Nginx site has certbot's HTTPS config: leaving it unchanged"
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1; }
+
+set_env_value() { # KEY VALUE: replace the line, or append it
+  if grep -q "^$1=" "$ENV_FILE"; then
+    sed -i "s|^$1=.*|$1=$2|" "$ENV_FILE"
   else
-    log "Installing the Nginx site"
-    install -m 0644 "$APP_DIR/deploy/nginx/autoshield.conf" "$NGINX_SITE"
+    printf '%s=%s\n' "$1" "$2" >>"$ENV_FILE"
   fi
-  ln -sf "$NGINX_SITE" /etc/nginx/sites-enabled/autoshield
-  rm -f /etc/nginx/sites-enabled/default # also claims default_server on port 80
+}
+
+reload_nginx() {
   nginx -t
   systemctl enable nginx
   systemctl reload nginx 2>/dev/null || systemctl restart nginx
+}
+
+# Let's Encrypt certificate for $DOMAIN through the HTTP-01 challenge, served by the HTTP
+# site from $ACME_ROOT. certbot.timer renews it; the deploy hook (saved in certbot's renewal
+# config) reloads Nginx so the new certificate is used.
+get_certificate() {
+  local ip resolved
+  ip=$(public_ip)
+  resolved=$(getent ahostsv4 "$DOMAIN" | awk 'NR == 1 { print $1 }')
+  [[ -n $resolved ]] || die "$DOMAIN does not resolve yet: point it at ${ip:-the Elastic IP} and retry"
+  [[ -z $ip || $resolved == "$ip" ]] ||
+    die "$DOMAIN points at $resolved, but this server is $ip: fix the DNS record and retry"
+  log "Getting a Let's Encrypt certificate for $DOMAIN"
+  certbot certonly --webroot -w "$ACME_ROOT" -d "$DOMAIN" --non-interactive --agree-tos \
+    --register-unsafely-without-email --deploy-hook "systemctl reload nginx"
+}
+
+install_nginx_site() {
+  DOMAIN="${DOMAIN:-$(env_value DOMAIN)}"
+  if [[ -n $DOMAIN ]]; then
+    [[ $DOMAIN =~ ^[A-Za-z0-9.-]+$ ]] || die "DOMAIN must be a bare host name, e.g. autoshield.duckdns.org"
+    set_env_value DOMAIN "$DOMAIN"
+  fi
+  log "Installing the Nginx site${DOMAIN:+ for $DOMAIN}"
+  install -d -m 0755 "$ACME_ROOT"
+  install -m 0644 "$APP_DIR/deploy/nginx/autoshield-common.conf" "$NGINX_SNIPPET"
+  ln -sf "$NGINX_SITE" /etc/nginx/sites-enabled/autoshield
+  rm -f /etc/nginx/sites-enabled/default # also claims default_server on port 80
+
+  local cert="/etc/letsencrypt/live/$DOMAIN/fullchain.pem"
+  if [[ -n $DOMAIN && ! -f $cert ]]; then
+    # The HTTP site first: it answers the certificate challenge.
+    install -m 0644 "$APP_DIR/deploy/nginx/autoshield.conf" "$NGINX_SITE"
+    reload_nginx
+    get_certificate
+  fi
+  if [[ -n $DOMAIN ]]; then
+    sed "s/__DOMAIN__/$DOMAIN/g" "$APP_DIR/deploy/nginx/autoshield-https.conf" >"$NGINX_SITE"
+    chmod 0644 "$NGINX_SITE"
+  else
+    install -m 0644 "$APP_DIR/deploy/nginx/autoshield.conf" "$NGINX_SITE"
+  fi
+  reload_nginx
 }
 
 install_unit() {
@@ -186,11 +237,15 @@ wait_ready() {
   log "Waiting for the app (first boot loads the knowledge base, about a minute)"
   local body="" ip
   for _ in $(seq 1 60); do
-    if body=$(curl -fsS http://127.0.0.1/ready 2>/dev/null); then
+    # Straight to the app: with HTTPS, port 80 only redirects.
+    if body=$(curl -fsS http://127.0.0.1:8000/ready 2>/dev/null); then
       log "AutoShield is up: $body"
-      ip=$(public_ip)
-      [[ -n $ip ]] || ip="<public-ip>"
-      echo "Open http://${ip}/ in your browser."
+      if [[ -n ${DOMAIN:-} ]]; then
+        echo "Open https://${DOMAIN}/ in your browser."
+      else
+        ip=$(public_ip)
+        echo "Open http://${ip:-<public-ip>}/ in your browser."
+      fi
       return 0
     fi
     sleep 5

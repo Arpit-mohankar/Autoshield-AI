@@ -65,7 +65,7 @@ small monthly budget before you start (Billing and Cost Management → Budgets).
      |---|---|---|
      | SSH (22) | **My IP** | only your laptop can log in |
      | HTTP (80) | Anywhere (`0.0.0.0/0`) | the website |
-     | HTTPS (443) | Anywhere (`0.0.0.0/0`) | the website, after Phase 11 |
+     | HTTPS (443) | Anywhere (`0.0.0.0/0`) | the website over HTTPS (step 6) |
 
    Port 5432 (Postgres) and ports 8000/8080 stay closed: they are only reachable from inside
    the instance.
@@ -78,7 +78,7 @@ small monthly budget before you start (Billing and Cost Management → Budgets).
 ## 2. Give it a fixed IP (Elastic IP)
 
 The automatic public IP changes every time the instance is stopped and started. An Elastic IP
-stays the same, so the address you share (and your domain in Phase 11) keeps working.
+stays the same, so the address you share (and your domain, step 6) keeps working.
 
 1. **EC2** → **Network & Security** → **Elastic IPs** → **Allocate Elastic IP address** →
    **Allocate**.
@@ -169,8 +169,30 @@ the site is down until you **Start** it again. The Elastic IP keeps the same add
 | Build is very slow or the instance freezes | Memory pressure during the build. Check `free -h` shows the 4 GB swap; re-running the script adds it if it's missing. |
 | `permission denied` running `docker` | Log out and back in once: the script added you to the `docker` group. |
 
-HTTPS with your own domain comes next (Phase 11): point the domain at the Elastic IP, then run
-`certbot --nginx`. The setup script never overwrites a site that certbot has changed.
+## 6. HTTPS with a free DuckDNS name
+
+1. Go to [duckdns.org](https://www.duckdns.org) and sign in (GitHub or Google).
+2. Under **domains**, type a name (e.g. `autoshield`) → **add domain**. You get
+   `autoshield.duckdns.org`.
+3. In the **current ip** field of that row, replace the address DuckDNS filled in (your
+   laptop's) with the **Elastic IP** → **update ip**. The Elastic IP never changes, so no
+   DuckDNS update script is needed.
+4. Check it from your laptop: `getent hosts autoshield.duckdns.org` prints the Elastic IP.
+5. On the instance:
+   ```bash
+   sudo DOMAIN=autoshield.duckdns.org bash /opt/autoshield/deploy/scripts/setup_ec2.sh
+   ```
+   It checks that the name points at this server, gets a Let's Encrypt certificate
+   (`certbot certonly --webroot`, no email needed), and switches Nginx to
+   `deploy/nginx/autoshield-https.conf`: HTTP redirects to HTTPS, HTTP/2, TLS 1.2+, HSTS and the
+   security headers from `autoshield-common.conf`. The name is saved as `DOMAIN` in
+   `backend/.env`, so later runs keep HTTPS.
+6. For CI/CD, tell the smoke test the new address:
+   `gh variable set DEPLOY_URL --body https://autoshield.duckdns.org`.
+
+Renewal is automatic: `certbot.timer` renews the certificate before its 90 days run out and
+reloads Nginx. Check with `sudo certbot renew --dry-run`. Certbot never edits the Nginx
+files: the repo stays their source of truth, and `setup_ec2.sh` re-installs them on every run.
 
 ## Removing everything
 

@@ -5,7 +5,9 @@
 #   secrets  DEPLOY_SSH_KEY      private half of the deploy key; on the server its public half
 #                                may only run deploy/scripts/deploy.sh (forced command)
 #            DEPLOY_KNOWN_HOSTS  the server's SSH host key line, so the runner can verify it
-#   variable DEPLOY_HOST         the server's Elastic IP (or domain)
+#   variable DEPLOY_HOST         the server's Elastic IP (what DEPLOY_KNOWN_HOSTS names)
+#   variable DEPLOY_URL          optional: the public address, e.g. https://autoshield.duckdns.org
+#                                (default http://DEPLOY_HOST); the smoke test checks it
 name: Deploy
 
 on:
@@ -78,7 +80,7 @@ jobs:
       packages: read # the token below lets the server pull the images, even if they are private
     environment:
       name: production
-      url: http://${{ vars.DEPLOY_HOST }}/
+      url: ${{ vars.DEPLOY_URL || format('http://{0}', vars.DEPLOY_HOST) }}
     steps:
       - name: Load the deploy key
         env:
@@ -104,18 +106,19 @@ jobs:
 
       - name: Smoke test the live site
         env:
-          HOST: ${{ vars.DEPLOY_HOST }}
+          URL: ${{ vars.DEPLOY_URL || format('http://{0}', vars.DEPLOY_HOST) }}
         run: |
+          URL=${URL%/}
           for i in $(seq 1 30); do
-            commit=$(curl -fsS -m 5 "http://$HOST/health" | jq -r .commit) || commit=""
-            ready=$(curl -fsS -m 5 "http://$HOST/ready" | jq -r .status) || ready=""
+            commit=$(curl -fsS -m 5 "$URL/health" | jq -r .commit) || commit=""
+            ready=$(curl -fsS -m 5 "$URL/ready" | jq -r .status) || ready=""
             if [ "$commit" = "$GITHUB_SHA" ] && [ "$ready" = ok ]; then
-              echo "Live: commit $commit, ready $ready"
-              curl -fsS -m 5 "http://$HOST/" | grep -q '<div id="root">'
+              echo "Live at $URL: commit $commit, ready $ready"
+              curl -fsS -m 5 "$URL/" | grep -q '<div id="root">'
               exit 0
             fi
             echo "waiting ($i): commit=${commit:-?} ready=${ready:-?}"
             sleep 5
           done
-          echo "::error::http://$HOST is not serving $GITHUB_SHA with /ready ok"
+          echo "::error::$URL is not serving $GITHUB_SHA with /ready ok"
           exit 1
