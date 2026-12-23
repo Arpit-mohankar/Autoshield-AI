@@ -18,6 +18,9 @@ COPY --from=builder /app/.venv /app/.venv
 COPY --chown=appuser:appuser . .
 RUN mkdir -p /app/uploads && chown appuser:appuser /app/uploads
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# Set by CI (deploy.yml) to the commit being built; /health reports it.
+ARG GIT_SHA=dev
+ENV GIT_SHA=$GIT_SHA
 USER appuser
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \

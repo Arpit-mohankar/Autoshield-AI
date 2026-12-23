@@ -1,0 +1,92 @@
+# Run the eval suite (backend/evals) against real OpenAI models. Manual only: a full run costs
+# about $0.55 of OpenAI credit. Actions tab -> Evals -> Run workflow.
+#
+# Needs the repository secret OPENAI_API_KEY (use a separate key with a low spending limit),
+# and LANGSMITH_API_KEY only when "upload" is ticked. Exits red when a suite falls below its
+# threshold (evals/suites.py); the report is in the run summary and attached as an artifact.
+name: Evals
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Suite to run
+        type: choice
+        default: all
+        options: [all, routing, tool_selection, retrieval, rag, quotes]
+      limit:
+        description: Only the first N cases of each suite (empty = all)
+        type: string
+        default: ""
+      upload:
+        description: Sync datasets and record a LangSmith experiment
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: autoshield
+          POSTGRES_DB: autoshield
+          POSTGRES_HOST_AUTH_METHOD: trust # throwaway, reachable only from this job
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U autoshield -d autoshield"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://autoshield@localhost:5432/autoshield
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+      SUITE: ${{ inputs.suite }}
+      LIMIT: ${{ inputs.limit }}
+      UPLOAD: ${{ inputs.upload }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the OpenAI key is set
+        run: |
+          [ -n "$OPENAI_API_KEY" ] || { echo "::error::Add the OPENAI_API_KEY repository secret"; exit 1; }
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked
+      - name: Seed demo policies and ingest the knowledge base (embeddings, < $0.01)
+        run: |
+          uv run python -m scripts.seed_policies
+          uv run python -m scripts.ingest_kb
+      - name: Run evals
+        run: |
+          args=()
+          [ "$SUITE" = all ] || args+=(-s "$SUITE")
+          [ -z "$LIMIT" ] || args+=(--limit "$LIMIT")
+          [ "$UPLOAD" != true ] || args+=(--upload)
+          uv run python -m evals.run_evals "${args[@]}"
+      - name: Report to the run summary
+        if: always()
+        run: cat evals/reports/latest.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: eval-report
+          path: |
+            backend/evals/reports/latest.md
+            backend/evals/reports/latest.json
+          if-no-files-found: ignore

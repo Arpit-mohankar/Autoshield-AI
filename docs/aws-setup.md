@@ -142,7 +142,8 @@ after the other to stay within memory), starts the stack through systemd, and wa
 
 | Task | Command (on the instance) |
 |---|---|
-| Deploy the latest code | `sudo bash /opt/autoshield/deploy/scripts/setup_ec2.sh` |
+| Deploy the latest code | automatic: merging into `main` deploys through GitHub Actions ([ci-cd.md](ci-cd.md)). By hand: `bash /opt/autoshield/deploy/scripts/deploy.sh` |
+| Apply Nginx / systemd changes | `sudo bash /opt/autoshield/deploy/scripts/setup_ec2.sh` |
 | Status | `systemctl status autoshield` · `cd /opt/autoshield && docker compose -f deploy/docker-compose.yml --env-file backend/.env ps` |
 | App logs | `... logs app --tail 100 -f` (same compose prefix) |
 | Memory and swap | `free -h` · `docker stats --no-stream` |
