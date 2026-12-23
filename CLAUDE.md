@@ -7,6 +7,7 @@ Multi-agent car insurance assistant: LangGraph supervisor routes to Quote / Clai
 - `backend/data/knowledge_base/`: IRDAI summaries (markdown) ingested into pgvector
 - `frontend/`: Vite + React 19 + TypeScript + Tailwind 4
 - `deploy/`: docker compose (prod + dev override)
+- `.github/workflows/`: `ci.yml` (PRs), `deploy.yml` (push to main: CI → arm64 images to GHCR → `deploy/scripts/deploy.sh` on EC2 via a forced-command SSH key → smoke test), `evals.yml` (manual, costs OpenAI credit). Guide: `docs/ci-cd.md`
 
 ## Run locally
 ```bash

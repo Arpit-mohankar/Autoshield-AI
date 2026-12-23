@@ -156,10 +156,19 @@ async def test_reset_clears_conversation(make_client):
     assert not (await graph.aget_state(config)).values
 
 
-async def test_health(make_client):
+async def test_health(make_client, monkeypatch):
+    monkeypatch.delenv("GIT_SHA", raising=False)
     client, _ = make_client(FakeRouter(), ScriptedChatModel())
     r = await client.get("/health")
     assert r.status_code == 200 and r.json()["status"] == "ok"
+    assert r.json()["commit"] == "dev"  # CI images set GIT_SHA
+
+
+async def test_health_reports_commit(make_client, monkeypatch):
+    monkeypatch.setenv("GIT_SHA", "abc1234")
+    client, _ = make_client(FakeRouter(), ScriptedChatModel())
+    r = await client.get("/health")
+    assert r.json()["commit"] == "abc1234"
 
 
 class FakeLangSmith:

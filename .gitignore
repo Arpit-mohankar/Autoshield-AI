@@ -1,6 +1,7 @@
 # Secrets
 .env
 *.env
+.env.before-deploy
 !.env.example
 
 # Course material (copyrighted, keep out of the public repo)

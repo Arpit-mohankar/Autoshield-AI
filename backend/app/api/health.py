@@ -1,3 +1,5 @@
+import os
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -6,8 +8,9 @@ router = APIRouter(tags=["health"])
 
 @router.get("/health")
 async def health() -> dict:
-    """Liveness: the process is up."""
-    return {"status": "ok", "service": "autoshield-ai"}
+    """Liveness: the process is up. `commit` is the git sha baked in by CI (deploy.yml checks
+    it to confirm the new image is the one serving), "dev" for local builds."""
+    return {"status": "ok", "service": "autoshield-ai", "commit": os.getenv("GIT_SHA", "dev")}
 
 
 @router.get("/ready")

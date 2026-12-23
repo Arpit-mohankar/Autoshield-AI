@@ -1,0 +1,121 @@
+# Every push to main: test (ci.yml), build arm64 images and push them to GHCR, then deploy
+# them on the EC2 server and check the live site serves the new commit.
+#
+# One-time setup (docs/ci-cd.md):
+#   secrets  DEPLOY_SSH_KEY      private half of the deploy key; on the server its public half
+#                                may only run deploy/scripts/deploy.sh (forced command)
+#            DEPLOY_KNOWN_HOSTS  the server's SSH host key line, so the runner can verify it
+#   variable DEPLOY_HOST         the server's Elastic IP (or domain)
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # redeploy main by hand (Actions tab -> Deploy -> Run workflow)
+
+permissions:
+  contents: read
+
+# Never two deploys at once; a newer one waits for the running one instead of cancelling it.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build ${{ matrix.image }} (arm64) -> GHCR
+    needs: ci
+    # Native arm64 runner (free for public repos): the server is a Graviton t4g, and building
+    # on arm64 directly is much faster than emulating it with QEMU on an x86 runner.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - image: app
+            context: backend
+          - image: web
+            context: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - name: Image name (GHCR needs a lowercase owner)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/autoshield-${{ matrix.image }}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/arm64
+          push: true
+          # The sha tag is what the server runs (and what a rollback names); latest is for humans.
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          build-args: GIT_SHA=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+
+  deploy:
+    name: Deploy to EC2
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read # the token below lets the server pull the images, even if they are private
+    environment:
+      name: production
+      url: http://${{ vars.DEPLOY_HOST }}/
+    steps:
+      - name: Load the deploy key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # The server's forced command reads "deploy <sha>" and, on stdin, a registry token. This
+      # job's GITHUB_TOKEN expires when the job ends, and deploy.sh logs out after pulling, so
+      # no long-lived registry credential is ever stored on the server.
+      - name: Pull and restart on the server
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s\n' "$TOKEN" | ssh -i ~/.ssh/deploy_key -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+            "ubuntu@$HOST" "deploy $GITHUB_SHA"
+
+      - name: Smoke test the live site
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          for i in $(seq 1 30); do
+            commit=$(curl -fsS -m 5 "http://$HOST/health" | jq -r .commit) || commit=""
+            ready=$(curl -fsS -m 5 "http://$HOST/ready" | jq -r .status) || ready=""
+            if [ "$commit" = "$GITHUB_SHA" ] && [ "$ready" = ok ]; then
+              echo "Live: commit $commit, ready $ready"
+              curl -fsS -m 5 "http://$HOST/" | grep -q '<div id="root">'
+              exit 0
+            fi
+            echo "waiting ($i): commit=${commit:-?} ready=${ready:-?}"
+            sleep 5
+          done
+          echo "::error::http://$HOST is not serving $GITHUB_SHA with /ready ok"
+          exit 1

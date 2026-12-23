@@ -153,10 +153,17 @@ keys_missing() {
 }
 
 start_stack() {
-  log "Building the images (the first build on a t4g.small takes about 10 minutes)"
-  # One image at a time: building both in parallel doubles the peak memory on 2 GB.
-  compose build --pull app
-  compose build --pull web
+  if grep -q '^APP_IMAGE=' "$ENV_FILE"; then
+    # CI/CD (deploy.yml + deploy.sh) has pinned prebuilt GHCR images: pull, don't build.
+    # Private images need a `docker login ghcr.io` first; see docs/ci-cd.md.
+    log "Pulling the CI-built images pinned in backend/.env"
+    compose pull app web
+  else
+    log "Building the images (the first build on a t4g.small takes about 10 minutes)"
+    # One image at a time: building both in parallel doubles the peak memory on 2 GB.
+    compose build --pull app
+    compose build --pull web
+  fi
   if systemctl is-active --quiet autoshield; then
     log "Recreating changed containers"
     compose up -d --remove-orphans
