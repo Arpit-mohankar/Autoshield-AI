@@ -6,7 +6,7 @@ Multi-agent car insurance assistant: LangGraph supervisor routes to Quote / Clai
 - `backend/app/`: `services/` (pure-Python premium, payout and vehicle logic, no LLM), `tools/` (LangChain tools), `agents/` (supervisor, specialists, prompts), `workflows/` (state, graph, runner), `rag/`, `db/`, `api/`
 - `backend/data/knowledge_base/`: IRDAI summaries (markdown) ingested into pgvector
 - `frontend/`: Vite + React 19 + TypeScript + Tailwind 4
-- `deploy/`: docker compose (prod + dev override)
+- `deploy/`: docker compose (prod + dev override), host Nginx (`nginx/`: HTTP site, HTTPS template, shared headers/routes snippet), `scripts/setup_ec2.sh` (server setup; `DOMAIN=` gets a Let's Encrypt cert), `scripts/deploy.sh`
 - `.github/workflows/`: `ci.yml` (PRs), `deploy.yml` (push to main: CI → arm64 images to GHCR → `deploy/scripts/deploy.sh` on EC2 via a forced-command SSH key → smoke test), `evals.yml` (manual, costs OpenAI credit). Guide: `docs/ci-cd.md`
 
 ## Run locally
