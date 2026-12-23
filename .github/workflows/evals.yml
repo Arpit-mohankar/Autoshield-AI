@@ -63,7 +63,7 @@ jobs:
       - name: Check the OpenAI key is set
         run: |
           [ -n "$OPENAI_API_KEY" ] || { echo "::error::Add the OPENAI_API_KEY repository secret"; exit 1; }
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2 # publishes no major-version tag
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
