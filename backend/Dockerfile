@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Multi-stage build: dependencies are resolved with uv in a builder stage, the runtime
 # image only gets the virtualenv + source and runs as a non-root user.
-# Works on amd64 (local) and arm64 (OCI Ampere A1).
+# Works on amd64 (local) and arm64 (AWS EC2 t4g / Graviton).
 
 FROM python:3.12-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv

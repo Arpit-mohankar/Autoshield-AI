@@ -1,6 +1,6 @@
 # AutoShield AI
 
-Multi-agent car insurance assistant: LangGraph supervisor routes to Quote / Claims (GPT-4o Vision) / Policy Q&A (RAG over pgvector) agents. FastAPI backend, React frontend, Postgres + pgvector, deployed to Oracle Cloud (OCI).
+Multi-agent car insurance assistant: LangGraph supervisor routes to Quote / Claims (GPT-4o Vision) / Policy Q&A (RAG over pgvector) agents. FastAPI backend, React frontend, Postgres + pgvector, deployed to AWS EC2 (t4g.small, Mumbai; guide in `docs/aws-setup.md`).
 
 ## Layout
 - `backend/app/`: `services/` (pure-Python premium, payout and vehicle logic, no LLM), `tools/` (LangChain tools), `agents/` (supervisor, specialists, prompts), `workflows/` (state, graph, runner), `rag/`, `db/`, `api/`

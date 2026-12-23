@@ -1,25 +1,28 @@
 #!/usr/bin/env bash
-# Prepare an OCI Ubuntu 24.04 VM (Ampere A1, arm64) and deploy AutoShield on it.
-# Step-by-step console guide: docs/oci-setup.md
+# Prepare an AWS EC2 Ubuntu 26.04 (or 24.04) instance (t4g.small, arm64, 2 GB RAM) and deploy
+# AutoShield on it. Step-by-step console guide: docs/aws-setup.md
 #
-# First run (on the VM):
-#   curl -fsSL https://raw.githubusercontent.com/<user>/<repo>/<branch>/deploy/scripts/setup_oci.sh \
+# First run (on the instance):
+#   curl -fsSL https://raw.githubusercontent.com/<user>/<repo>/<branch>/deploy/scripts/setup_ec2.sh \
 #     | sudo bash -s -- https://github.com/<user>/<repo>.git <branch>
 #
 # Safe to re-run. A later run pulls the latest code, rebuilds and restarts:
-#   sudo bash /opt/autoshield/deploy/scripts/setup_oci.sh
+#   sudo bash /opt/autoshield/deploy/scripts/setup_ec2.sh
 #
 # What it does:
-#   1. installs Docker Engine + compose plugin, Nginx, certbot, git
-#   2. opens ports 80/443 in the VM's iptables (Oracle's Ubuntu images block them
-#      even when the VCN security list allows them; ufw is not used, it conflicts)
+#   1. adds a swap file (SWAP_GB, default 4): the stack runs in ~300 MB, but building
+#      the images needs more than the instance's 2 GB of RAM
+#   2. installs Docker Engine + compose plugin, Nginx, certbot, git
 #   3. clones the repo to /opt/autoshield (or pulls it)
 #   4. creates backend/.env with a random Postgres password (never overwrites it)
 #   5. installs the Nginx site and the systemd unit
 #   6. builds the images and starts the stack, then waits for /ready
+# Ports are opened in the EC2 security group, not on the instance: Ubuntu's EC2 images
+# have no host firewall rules, and ufw is left off (it conflicts with Docker's rules).
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/autoshield}"
+SWAP_GB="${SWAP_GB:-4}"
 DEPLOY_USER="${SUDO_USER:-ubuntu}"
 [[ $DEPLOY_USER == root ]] && DEPLOY_USER=ubuntu
 ENV_FILE="$APP_DIR/backend/.env"
@@ -39,46 +42,33 @@ preflight() {
   [[ ${ID:-} == ubuntu ]] || die "this script expects Ubuntu (found ${ID:-unknown})"
   id "$DEPLOY_USER" >/dev/null 2>&1 || die "user $DEPLOY_USER does not exist"
   if [[ -z $REPO_URL && ! -d $APP_DIR/.git ]]; then
-    die "usage: sudo bash setup_oci.sh <repo-url> [branch]"
+    die "usage: sudo bash setup_ec2.sh <repo-url> [branch]"
   fi
   export DEBIAN_FRONTEND=noninteractive
 }
 
+add_swap() {
+  if [[ $SWAP_GB == 0 ]]; then
+    log "SWAP_GB=0: skipping swap"
+  elif [[ -n $(swapon --show --noheadings) ]]; then
+    log "Swap already on: $(swapon --show --noheadings | awk '{ print $1, $3 }' | paste -sd ' ')"
+  else
+    log "Adding a ${SWAP_GB} GB swap file"
+    fallocate -l "${SWAP_GB}G" /swapfile
+    chmod 600 /swapfile
+    mkswap /swapfile >/dev/null
+    swapon /swapfile
+    grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+  fi
+  # Prefer RAM and use swap only under pressure (Ubuntu's default of 60 swaps sooner).
+  echo 'vm.swappiness=10' >/etc/sysctl.d/99-autoshield-swap.conf
+  sysctl -q -p /etc/sysctl.d/99-autoshield-swap.conf
+}
+
 install_packages() {
   log "Installing base packages"
-  # Don't let iptables-persistent snapshot the current rules on install.
-  echo "iptables-persistent iptables-persistent/autosave_v4 boolean false" | debconf-set-selections
-  echo "iptables-persistent iptables-persistent/autosave_v6 boolean false" | debconf-set-selections
   apt-get update -q
-  apt-get install -y -q ca-certificates curl git openssl nginx certbot python3-certbot-nginx \
-    iptables-persistent
-}
-
-open_port() {
-  local port=$1
-  local rule=(-p tcp -m state --state NEW -m tcp --dport "$port" -j ACCEPT)
-  # Live rule: insert before Oracle's catch-all REJECT, or it never matches.
-  if ! iptables -C INPUT "${rule[@]}" 2>/dev/null; then
-    local pos
-    pos=$(iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" { print $1; exit }')
-    if [[ -n $pos ]]; then iptables -I INPUT "$pos" "${rule[@]}"; else iptables -A INPUT "${rule[@]}"; fi
-  fi
-  # Persist by editing rules.v4 instead of `netfilter-persistent save`, which would
-  # also save Docker's own chains and break Docker networking after a reboot.
-  local file=/etc/iptables/rules.v4 line="-A INPUT ${rule[*]}"
-  if [[ -f $file ]] && ! grep -qF -- "$line" "$file"; then
-    if grep -q '^-A INPUT -j REJECT' "$file"; then
-      sed -i "0,/^-A INPUT -j REJECT/s//${line}\n&/" "$file"
-    else
-      warn "no REJECT rule in $file: port $port is open now but may not survive a reboot"
-    fi
-  fi
-}
-
-open_firewall() {
-  log "Opening ports 80 and 443 in iptables"
-  open_port 80
-  open_port 443
+  apt-get install -y -q ca-certificates curl git openssl nginx certbot python3-certbot-nginx
 }
 
 install_docker() {
@@ -163,8 +153,10 @@ keys_missing() {
 }
 
 start_stack() {
-  log "Building the images (first build on the VM takes a few minutes)"
-  compose build --pull
+  log "Building the images (the first build on a t4g.small takes about 10 minutes)"
+  # One image at a time: building both in parallel doubles the peak memory on 2 GB.
+  compose build --pull app
+  compose build --pull web
   if systemctl is-active --quiet autoshield; then
     log "Recreating changed containers"
     compose up -d --remove-orphans
@@ -174,13 +166,24 @@ start_stack() {
   fi
 }
 
+public_ip() {
+  # EC2 instance metadata (IMDSv2: get a session token first). Empty if unavailable.
+  local token
+  token=$(curl -fsS -m 2 -X PUT http://169.254.169.254/latest/api/token \
+    -H "X-aws-ec2-metadata-token-ttl-seconds: 60" 2>/dev/null) || return 0
+  curl -fsS -m 2 -H "X-aws-ec2-metadata-token: $token" \
+    http://169.254.169.254/latest/meta-data/public-ipv4 2>/dev/null || true
+}
+
 wait_ready() {
   log "Waiting for the app (first boot loads the knowledge base, about a minute)"
-  local body=""
+  local body="" ip
   for _ in $(seq 1 60); do
     if body=$(curl -fsS http://127.0.0.1/ready 2>/dev/null); then
       log "AutoShield is up: $body"
-      echo "Open http://<your VM's public IP>/ in your browser."
+      ip=$(public_ip)
+      [[ -n $ip ]] || ip="<public-ip>"
+      echo "Open http://${ip}/ in your browser."
       return 0
     fi
     sleep 5
@@ -193,8 +196,8 @@ main() {
   REPO_URL="${1:-${REPO_URL:-}}"
   BRANCH="${2:-${BRANCH:-}}"
   preflight
+  add_swap
   install_packages
-  open_firewall
   install_docker
   fetch_code
   create_env
@@ -203,7 +206,7 @@ main() {
   if keys_missing; then
     log "Almost done: add your API keys, then run this script again"
     echo "  nano $ENV_FILE        # set OPENAI_API_KEY (and LANGSMITH_* if you want tracing)"
-    echo "  sudo bash $APP_DIR/deploy/scripts/setup_oci.sh"
+    echo "  sudo bash $APP_DIR/deploy/scripts/setup_ec2.sh"
     exit 0
   fi
   start_stack
