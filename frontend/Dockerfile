@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build the React app with Node, then serve the static files with an unprivileged Nginx
-# (runs as a non-root user, listens on 8080). Multi-arch: amd64 locally, arm64 on OCI A1.
+# (runs as a non-root user, listens on 8080). Multi-arch: amd64 locally, arm64 on AWS EC2 t4g.
 
 FROM node:22-alpine AS build
 WORKDIR /app

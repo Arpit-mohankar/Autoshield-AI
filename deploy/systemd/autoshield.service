@@ -1,5 +1,5 @@
 # Runs the AutoShield docker compose stack at boot.
-# Installed by deploy/scripts/setup_oci.sh to /etc/systemd/system/autoshield.service;
+# Installed by deploy/scripts/setup_ec2.sh to /etc/systemd/system/autoshield.service;
 # expects the repo at /opt/autoshield with backend/.env filled in.
 #   sudo systemctl enable --now autoshield
 #   sudo systemctl reload autoshield    # pull new images and recreate changed containers

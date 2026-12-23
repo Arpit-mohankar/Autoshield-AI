@@ -53,6 +53,18 @@ describe('App', () => {
     expect(secondBody.get('thread_id')).toBe('thread-abc12345')
   })
 
+  it('works over plain HTTP, where crypto.randomUUID is not available', async () => {
+    vi.stubGlobal('crypto', { ...globalThis.crypto, randomUUID: undefined })
+    mockFetch({ body: chatResponse({ reply: 'Here are your plans.' }) })
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.type(screen.getByLabelText('Message'), 'Quote for my Swift{Enter}')
+
+    expect(await screen.findByText('Quote for my Swift')).toBeInTheDocument()
+    expect(await screen.findByText('Here are your plans.')).toBeInTheDocument()
+  })
+
   it('shows the API error message and reference when rate limited', async () => {
     mockFetch({
       status: 429,
