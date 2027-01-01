@@ -6,6 +6,10 @@
 
 [![Deploy](https://github.com/Arpit-mohankar/Autoshield-AI/actions/workflows/deploy.yml/badge.svg)](https://github.com/Arpit-mohankar/Autoshield-AI/actions/workflows/deploy.yml)
 
+![Flowchart of one message: request check, supervisor, one of three agents and its tools, the reply, and the LangSmith trace](docs/architecture-flowchart.png)
+
+*How one message is handled. Green boxes use an AI model; grey boxes are plain code, storage or services. The dashed line is the trace of every step.*
+
 ## What it does
 
 | Flow | Agent | Tools | Try asking |
@@ -20,66 +24,9 @@ Quotes and claims appear as cards in the chat (premium breakdown per plan, part-
 
 ## Architecture
 
-### System overview
+The flowchart at the top follows one message from start to finish ([editable SVG](docs/architecture-flowchart.svg)). The supervisor picks one specialist per message, and that agent calls its own tools in a loop until it can answer. The LangGraph graph generated from the code is in [`docs/graph.md`](docs/graph.md).
 
-```mermaid
-flowchart TB
-    user([Customer's browser])
-
-    subgraph ec2 [AWS EC2 t4g.small, Mumbai]
-        nginx[Host Nginx<br/>HTTPS, security headers]
-        subgraph compose [Docker Compose]
-            web[web<br/>React 19 chat UI]
-            subgraph app [app: FastAPI]
-                api[API<br/>chat, reset, feedback<br/>rate limit, request IDs]
-                graph_[LangGraph<br/>supervisor + 3 specialist agents]
-                tools[Agent tools]
-                engines[Pure-Python engines<br/>premium, payout, vehicle, location]
-                rag[RAG retriever]
-            end
-            db[(Postgres 16 + pgvector<br/>policies, claims,<br/>knowledge base, checkpoints)]
-            uploads[(uploads volume<br/>damage photos)]
-        end
-    end
-
-    openai[OpenAI<br/>GPT-4o, GPT-4o-mini,<br/>Vision, embeddings]
-    langsmith[LangSmith<br/>traces and feedback]
-
-    user -->|HTTPS| nginx
-    nginx -->|/| web
-    nginx -->|/api| api
-    api --> graph_
-    api -->|damage photo| uploads
-    graph_ --> tools
-    graph_ -->|conversation state| db
-    graph_ -->|route and reply| openai
-    tools -->|every rupee amount| engines
-    tools -->|policy questions| rag
-    tools -->|policies, claims| db
-    tools --> uploads
-    tools -->|damage analysis| openai
-    rag -->|vector search| db
-    rag -->|embed query| openai
-    api -.->|one trace per turn| langsmith
-```
-
-### Agent graph
-
-The supervisor picks one specialist per message, and that agent calls its own tools in a loop until it can answer. A message with a new photo goes straight to the claims agent, with no LLM call. This view is simplified; the one generated from the code is in [`docs/graph.md`](docs/graph.md).
-
-```mermaid
-flowchart TD
-    start([start]) --> supervisor{supervisor<br/>GPT-4o-mini}
-    supervisor -->|quote| quote_agent[quote_agent<br/>GPT-4o]
-    supervisor -->|claims| claims_agent[claims_agent<br/>GPT-4o]
-    supervisor -->|policy_qa| policy_qa_agent[policy_qa_agent<br/>GPT-4o-mini]
-    quote_agent <-->|tools| quote_tools[vehicle_lookup<br/>location_zone<br/>calculate_premium<br/>third_party_premium]
-    claims_agent <-->|tools| claims_tools[verify_policy<br/>analyze_damage_image<br/>estimate_payout<br/>file_claim]
-    policy_qa_agent <-->|tools| qa_tools[policy_kb_search]
-    quote_agent --> finish([reply])
-    claims_agent --> finish
-    policy_qa_agent --> finish
-```
+It all runs on one AWS EC2 server: the host's Nginx handles HTTPS and sends `/api` to the FastAPI app and everything else to the React site. The app, the site and Postgres run in Docker Compose.
 
 ### Deployment pipeline
 
