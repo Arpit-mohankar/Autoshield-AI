@@ -10,7 +10,7 @@ graph TD;
 	__start__([<p>__start__</p>]):::first
 	supervisor(supervisor)
 	quote_agent(quote_agent)
-	quote_agent_tools(quote_agent_tools<hr/><small><em>__tools = vehicle_lookup, location_zone, calculate_premium</em></small>)
+	quote_agent_tools(quote_agent_tools<hr/><small><em>__tools = vehicle_lookup, location_zone, calculate_premium, third_party_premium</em></small>)
 	claims_agent(claims_agent)
 	claims_agent_tools(claims_agent_tools<hr/><small><em>__tools = verify_policy, analyze_damage_image, estimate_payout, file_claim</em></small>)
 	policy_qa_agent(policy_qa_agent)
